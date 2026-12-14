@@ -4,6 +4,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { clearSessionMemory, runAssistant } from "./engine.js";
+import { analyzeCode, analyzeChange } from "./algorithms/cer.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -33,6 +34,23 @@ app.use("/api", (req, res, next) => {
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, name: "Coding AI", providers: { ollama: true, githubModels: Boolean(process.env.GITHUB_TOKEN) } }));
+
+app.post("/api/analyze", (req, res) => {
+  const body = req.body || {};
+  try {
+    if (typeof body.source === "string") return res.json(analyzeCode(body.source));
+    if (typeof body.before === "string" && typeof body.after === "string") {
+      return res.json(analyzeChange(body.before, body.after));
+    }
+    return res.status(400).json({ error: "Provide source, or both before and after strings." });
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) {
+      return res.status(400).json({ error: error.message });
+    }
+    console.error("analysis request failed:", error.message);
+    return res.status(500).json({ error: "Code analysis failed." });
+  }
+});
 
 app.post("/api/chat", async (req, res) => {
   const { messages, code = "", language = "javascript", sessionId = "default" } = req.body || {};
