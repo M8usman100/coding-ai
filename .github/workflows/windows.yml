@@ -8,9 +8,10 @@ on:
       - "server/**"
       - "client/**"
       - "package.json"
+      - "package-lock.json"
       - ".github/workflows/windows.yml"
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
@@ -19,20 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npm install --prefix client
-      - name: Commit refreshed npm lockfiles
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json client/package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: refresh npm lockfiles"
-            git fetch origin "$GITHUB_REF_NAME"
-            git rebase "origin/$GITHUB_REF_NAME"
-            git push
-          fi
+      - run: npm install --no-audit --no-fund
+      - run: npm install --prefix client --no-audit --no-fund
       - run: npm test
       - run: npm run build
       - run: npx electron-builder --win nsis --publish never
