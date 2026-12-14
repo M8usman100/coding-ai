@@ -5,6 +5,9 @@ on:
     branches: [main, "feat/**"]
     paths:
       - "client/**"
+      - "server/**"
+      - "package.json"
+      - "package-lock.json"
       - "capacitor.config.json"
       - ".github/workflows/android.yml"
 jobs:
@@ -22,8 +25,8 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
-      - run: npm install
-      - run: npm install --prefix client
+      - run: npm install --no-audit --no-fund
+      - run: npm install --prefix client --no-audit --no-fund
       - run: npm run build
       - run: cp capacitor.config.json client/capacitor.config.json
       - run: cd client && npx cap add android && npx cap sync android
