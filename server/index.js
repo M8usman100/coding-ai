@@ -7,7 +7,7 @@ import { clearSessionMemory, runAssistant } from "./engine.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const allowedOrigins = new Set((process.env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173,capacitor://localhost,http://localhost").split(",").map(value => value.trim()));
+const allowedOrigins = new Set((process.env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173,capacitor://localhost,http://localhost,https://localhost").split(",").map(value => value.trim()));
 
 app.disable("x-powered-by");
 app.use(cors({
