@@ -19,7 +19,7 @@ test("detects risky dynamic evaluation", () => {
 });
 
 test("returns basic code metrics", () => {
-  const result = analyzeCode("const a = 1;\\nconst b = 2;", "javascript");
+  const result = analyzeCode("const a = 1;\nconst b = 2;", "javascript");
   assert.equal(result.lines, 2);
   assert.equal(result.language, "javascript");
 });
