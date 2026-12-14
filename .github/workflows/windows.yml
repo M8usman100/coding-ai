@@ -1,0 +1,47 @@
+name: Windows Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/**"]
+    paths:
+      - "electron/**"
+      - "server/**"
+      - "client/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/windows.yml"
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm install --prefix client --no-audit --no-fund
+      - name: Commit refreshed npm lockfiles
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json client/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: refresh npm lockfiles"
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase --autostash "origin/$GITHUB_REF_NAME"
+            git push
+          fi
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --win nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coding-ai-windows-installer
+          path: dist/*.exe
+          if-no-files-found: error

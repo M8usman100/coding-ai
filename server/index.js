@@ -1,71 +1,89 @@
 import "dotenv/config";
 import cors from "cors";
 import express from "express";
-import OpenAI from "openai";
-import path from "path";
-import { fileURLToPath } from "url";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { clearSessionMemory, runAssistant } from "./engine.js";
 
+const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const port = process.env.PORT || 3001;
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const allowedOrigins = new Set((process.env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173,capacitor://localhost,http://localhost,https://localhost").split(",").map(value => value.trim()));
 
-app.use(cors());
-app.use(express.json({ limit: "2mb" }));
+app.disable("x-powered-by");
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin) || /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return callback(null, true);
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+}));
+app.use(express.json({ limit: "256kb" }));
 
-const client = process.env.GITHUB_TOKEN
-  ? new OpenAI({
-      apiKey: process.env.GITHUB_TOKEN,
-      baseURL: "https://models.github.ai/inference",
-    })
-  : null;
+const buckets = new Map();
+app.use("/api", (req, res, next) => {
+  const key = req.ip || "unknown";
+  const now = Date.now();
+  const bucket = buckets.get(key) || { count: 0, reset: now + 60000 };
+  if (now > bucket.reset) { bucket.count = 0; bucket.reset = now + 60000; }
+  bucket.count += 1;
+  buckets.set(key, bucket);
+  res.setHeader("RateLimit-Limit", "60");
+  res.setHeader("RateLimit-Remaining", String(Math.max(0, 60 - bucket.count)));
+  if (bucket.count > 60) return res.status(429).json({ error: "Rate limit exceeded. Try again in one minute." });
+  next();
+});
+
+app.get("/api/health", (_req, res) => res.json({ ok: true, name: "Coding AI", providers: { ollama: true, githubModels: Boolean(process.env.GITHUB_TOKEN) } }));
 
 app.post("/api/chat", async (req, res) => {
-  if (!client) {
-    return res.status(500).json({
-      error: "GITHUB_TOKEN is missing. Copy .env.example to .env and add a GitHub token.",
-    });
+  const { messages, code = "", language = "javascript", sessionId = "default" } = req.body || {};
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 30) {
+    return res.status(400).json({ error: "messages must contain between 1 and 30 items" });
   }
-
-  const { messages = [], code = "", language = "" } = req.body;
-  if (!Array.isArray(messages) || messages.length === 0) {
-    return res.status(400).json({ error: "messages is required" });
+  if (typeof code !== "string" || code.length > 20000 || typeof language !== "string" || language.length > 40) {
+    return res.status(400).json({ error: "Invalid code context or language" });
   }
-
-  const systemPrompt = `You are an expert coding assistant. Help the user write, review, debug, and explain code clearly.
-Prefer complete, correct, maintainable solutions. Provide code in fenced blocks with the correct language.
-If the selected language or code context is supplied, use it.
-Do not claim that code was executed unless it was.${language ? ` Selected language: ${language}.` : ""}`;
-
+  if (typeof sessionId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(sessionId)) {
+    return res.status(400).json({ error: "Invalid sessionId" });
+  }
+  const validMessages = messages.every(item =>
+    item && ["user", "assistant"].includes(item.role) &&
+    typeof item.content === "string" && item.content.length > 0 && item.content.length <= 12000
+  );
+  if (!validMessages || messages[messages.length - 1].role !== "user") {
+    return res.status(400).json({ error: "Invalid messages. The last message must be a user message." });
+  }
   try {
-    const completion = await client.chat.completions.create({
-      model: process.env.GITHUB_MODEL || "openai/gpt-4o-mini",
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...(code ? [{ role: "user", content: `Current code context:\n\`\`\`${language || ""}\n${code}\n\`\`\`` }] : []),
-        ...messages,
-      ],
-      temperature: 0.2,
-      max_tokens: 4096,
-    });
-
-    res.json({ reply: completion.choices[0]?.message?.content || "" });
+    const result = await runAssistant({ messages, code, language, sessionId });
+    res.json(result);
   } catch (error) {
-    const message =
-      error?.response?.data?.error?.message ||
-      error?.error?.message ||
-      error?.message ||
-      "GitHub Models request failed";
-    res.status(502).json({ error: message });
+    console.error("chat request failed:", error.message);
+    res.status(502).json({ error: "AI provider request failed. Check the configured local model or provider." });
+  }
+});
+
+app.delete("/api/chat/:sessionId", async (req, res) => {
+  const { sessionId } = req.params;
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(sessionId)) {
+    return res.status(400).json({ error: "Invalid sessionId" });
+  }
+  try {
+    await clearSessionMemory(sessionId);
+    res.status(204).end();
+  } catch (error) {
+    console.error("chat clear failed:", error.message);
+    res.status(500).json({ error: "Could not clear conversation history" });
   }
 });
 
 if (process.env.NODE_ENV === "production") {
-  app.use(express.static(path.join(__dirname, "../client/dist")));
-  app.get("*", (_req, res) => {
-    res.sendFile(path.join(__dirname, "../client/dist/index.html"));
-  });
+  app.use(express.static(path.resolve(here, "../client/dist")));
+  app.get("*", (_req, res) => res.sendFile(path.resolve(here, "../client/dist/index.html")));
 }
 
-app.listen(port, () => {
-  console.log(`coding-ai server listening on http://localhost:${port}`);
-});
+export function createApp() { return app; }
+
+if (process.env.NODE_ENV !== "test" && process.env.ELECTRON_RUN !== "true") {
+  const port = Number(process.env.PORT || 3001);
+  const host = process.env.HOST || "127.0.0.1";
+  app.listen(port, host, () => console.log("Coding AI server listening on http://" + host + ":" + port));
+}
