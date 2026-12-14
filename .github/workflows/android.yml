@@ -1,0 +1,33 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/**"]
+    paths:
+      - "client/**"
+      - "capacitor.config.json"
+      - ".github/workflows/android.yml"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - run: npm install
+      - run: npm install --prefix client
+      - run: npm run build
+      - run: cp capacitor.config.json client/capacitor.config.json
+      - run: cd client && npx cap add android && npx cap sync android
+      - run: cd client/android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coding-ai-android-debug-apk
+          path: client/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

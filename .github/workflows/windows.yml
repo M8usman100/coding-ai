@@ -1,0 +1,28 @@
+name: Windows Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/**"]
+    paths:
+      - "electron/**"
+      - "server/**"
+      - "client/**"
+      - "package.json"
+      - ".github/workflows/windows.yml"
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm install --prefix client
+      - run: npm run build
+      - run: npx electron-builder --win nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coding-ai-windows-installer
+          path: dist/*.exe
+          if-no-files-found: error

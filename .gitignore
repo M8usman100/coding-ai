@@ -1,6 +1,9 @@
 node_modules
 client/node_modules
+android
+client/android
 .env
+data/
 dist
 client/dist
 npm-debug.log*
