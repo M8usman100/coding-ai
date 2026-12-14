@@ -3,7 +3,7 @@ import cors from "cors";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAssistant } from "./engine.js";
+import { clearSessionMemory, runAssistant } from "./engine.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -58,6 +58,20 @@ app.post("/api/chat", async (req, res) => {
   } catch (error) {
     console.error("chat request failed:", error.message);
     res.status(502).json({ error: "AI provider request failed. Check the configured local model or provider." });
+  }
+});
+
+app.delete("/api/chat/:sessionId", async (req, res) => {
+  const { sessionId } = req.params;
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(sessionId)) {
+    return res.status(400).json({ error: "Invalid sessionId" });
+  }
+  try {
+    await clearSessionMemory(sessionId);
+    res.status(204).end();
+  } catch (error) {
+    console.error("chat clear failed:", error.message);
+    res.status(500).json({ error: "Could not clear conversation history" });
   }
 });
 
