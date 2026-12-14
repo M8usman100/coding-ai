@@ -3,6 +3,16 @@ import path from "node:path";
 
 const memoryFile = process.env.MEMORY_FILE || path.resolve("data/memory.json");
 
+let memoryQueue = Promise.resolve();
+async function withMemoryLock(task) {
+  const previous = memoryQueue;
+  let release;
+  memoryQueue = new Promise(resolve => { release = resolve; });
+  await previous;
+  try { return await task(); }
+  finally { release(); }
+}
+
 export function analyzeCode(code = "", language = "") {
   const findings = [];
   const rules = [
@@ -57,8 +67,10 @@ async function askGithubModels(messages) {
 }
 
 export async function runAssistant({ messages, code = "", language = "javascript", sessionId = "default" }) {
-  const memory = await readMemory();
-  const history = Array.isArray(memory[sessionId]) ? memory[sessionId].slice(-20) : [];
+  const history = await withMemoryLock(async () => {
+    const memory = await readMemory();
+    return Array.isArray(memory[sessionId]) ? memory[sessionId].slice(-20) : [];
+  });
   const analysis = analyzeCode(code, language);
   const system = {
     role: "system",
@@ -95,7 +107,22 @@ export async function runAssistant({ messages, code = "", language = "javascript
       "To enable private/local inference, install Ollama and pull a coding model. Alternatively configure GITHUB_TOKEN. Neither provider is required for the app to start.",
     ].join("\n");
   }
-  memory[sessionId] = [...history, ...messages.slice(-1), { role: "assistant", content: reply }].slice(-30);
-  await saveMemory(memory);
+  await withMemoryLock(async () => {
+    const memory = await readMemory();
+    const current = Array.isArray(memory[sessionId]) ? memory[sessionId] : [];
+    memory[sessionId] = [...current, ...messages.slice(-1), { role: "assistant", content: reply }].slice(-30);
+    await saveMemory(memory);
+  });
   return { reply, provider, analysis };
+}
+
+
+export async function clearSessionMemory(sessionId) {
+  return withMemoryLock(async () => {
+    const memory = await readMemory();
+    if (!Object.hasOwn(memory, sessionId)) return false;
+    delete memory[sessionId];
+    await saveMemory(memory);
+    return true;
+  });
 }
