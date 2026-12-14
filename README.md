@@ -37,20 +37,26 @@ Set `OLLAMA_BASE_URL` and `OLLAMA_MODEL` in `.env`. No GitHub token is needed fo
 
 ## Android
 
-The Android app is a Capacitor wrapper around the shared web client. Build the APK with the **Android APK** GitHub Actions workflow. In the app, configure the reachable backend URL (for example, `http://192.168.1.20:3001`) in Settings. The backend must be running on a reachable computer or server; the APK does not contain an on-device LLM.
+The Android app is a Capacitor wrapper around the shared web client. Run the **Android APK** GitHub Actions workflow and download its `coding-ai-android-debug-apk` artifact. The APK is a debug build for testing, not a Play Store-signed release.
+
+The Android client needs a backend running on a computer or server. Set `HOST=0.0.0.0` in the backend environment, keep the phone and computer on the same trusted Wi-Fi network, and enter the computer's LAN address in app Settings (for example, `http://192.168.1.20:3001`). Allow port 3001 through the computer firewall. Do not expose this unauthenticated development backend to the public internet.
+
+The APK does not contain an on-device LLM. Local inference runs through Ollama on the connected computer.
 
 ## Windows
 
-Build the NSIS installer on Windows:
+The **Windows Desktop** GitHub Actions workflow builds a separate NSIS installer. Download its `coding-ai-windows-installer` artifact. The desktop app bundles the server and web client and starts the backend locally.
 
-```bash
+For a local Windows build:
+
+```powershell
 npm install
 npm install --prefix client
 npm run build
 npx electron-builder --win nsis
 ```
 
-The Windows app bundles the server and web client. Configure Ollama or GitHub Models in the environment before launch if generative inference is required.
+Install Ollama separately if local generative inference is required.
 
 ## Tests
 
@@ -63,5 +69,6 @@ npm run build
 
 - Do not commit `.env` or model tokens.
 - The API validates message shape and size, applies a basic in-memory rate limit, and restricts browser origins.
+- The rate limiter is per-process and is not a replacement for authentication or a production gateway.
 - Do not expose the backend directly to the public internet without TLS, authentication, persistent rate limiting, and deployment hardening.
 - Self-upgrade is intentionally not allowed to modify its own source or deploy automatically. Any future code-changing agent must produce reviewable diffs and require explicit human approval.

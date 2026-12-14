@@ -70,5 +70,6 @@ export function createApp() { return app; }
 
 if (process.env.NODE_ENV !== "test" && process.env.ELECTRON_RUN !== "true") {
   const port = Number(process.env.PORT || 3001);
-  app.listen(port, "127.0.0.1", () => console.log("Coding AI server listening on http://127.0.0.1:" + port));
+  const host = process.env.HOST || "127.0.0.1";
+  app.listen(port, host, () => console.log("Coding AI server listening on http://" + host + ":" + port));
 }

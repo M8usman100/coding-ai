@@ -1,7 +1,7 @@
 {
   "appId": "com.codingai.app",
   "appName": "Coding AI",
-  "webDir": "client/dist",
+  "webDir": "dist",
   "server": {
     "androidScheme": "https",
     "cleartext": true

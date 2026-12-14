@@ -8,6 +8,7 @@ let windowRef;
 async function startBackend() {
   process.env.NODE_ENV = "production";
   process.env.ELECTRON_RUN = "true";
+  process.env.MEMORY_FILE = path.join(app.getPath("userData"), "memory.json");
   const entry = pathToFileURL(path.join(app.getAppPath(), "server/index.js")).href;
   const module = await import(entry);
   server = module.createApp().listen(0, "127.0.0.1");

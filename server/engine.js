@@ -71,7 +71,7 @@ export async function runAssistant({ messages, code = "", language = "javascript
     ].join(" "),
   };
   const context = code ? { role: "user", content: "Current code context (" + language + "):\n\`\`\`" + language + "\n" + code.slice(0, 20000) + "\n\`\`\`" } : null;
-  const promptMessages = [system, ...history, ...(context ? [context] : []), ...messages.slice(-20)];
+  const promptMessages = [system, ...history, ...(context ? [context] : []), ...messages.slice(-1)];
   let reply;
   let provider = "offline";
   if (process.env.OLLAMA_ENABLED !== "false") {
@@ -95,8 +95,7 @@ export async function runAssistant({ messages, code = "", language = "javascript
       "To enable private/local inference, install Ollama and pull a coding model. Alternatively configure GITHUB_TOKEN. Neither provider is required for the app to start.",
     ].join("\n");
   }
-  const newHistory = [...history, ...messages.slice(-20)].slice(-30);
-  memory[sessionId] = newHistory;
+  memory[sessionId] = [...history, ...messages.slice(-1), { role: "assistant", content: reply }].slice(-30);
   await saveMemory(memory);
   return { reply, provider, analysis };
 }
