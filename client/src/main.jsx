@@ -52,6 +52,17 @@ function App() {
     }
   }
 
+  async function clearChat() {
+    try {
+      const response = await fetch(apiBase() + "/api/chat/" + encodeURIComponent(sessionId), { method: "DELETE" });
+      if (!response.ok) throw new Error("Server could not clear conversation history");
+      setMessages([]);
+      setError("");
+    } catch (err) {
+      setError(err.message + (apiBase() ? "" : " Check that the backend is running."));
+    }
+  }
+
   function saveSettings(event) {
     event.preventDefault();
     const value = apiUrl.trim().replace(/\/$/, "");
@@ -95,7 +106,7 @@ function App() {
         <section className="chat-panel">
           <div className="chat-header">
             <div><h1>Code Assistant</h1><p>Local model, optional hosted fallback, and code analysis</p></div>
-            {messages.length > 0 && <button className="clear-button" onClick={() => setMessages([])}>Clear chat</button>}
+            {messages.length > 0 && <button className="clear-button" type="button" onClick={clearChat}>Clear chat</button>}
           </div>
           <div className="messages">
             {messages.length === 0 && <div className="empty-state"><div className="empty-icon">&lt;/&gt;</div><h2>What are we building?</h2><p>Ask for a function, review code, find a bug, or explain a concept.</p></div>}
