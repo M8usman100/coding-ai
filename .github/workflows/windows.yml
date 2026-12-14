@@ -29,6 +29,8 @@ jobs:
           git add package-lock.json client/package-lock.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: refresh npm lockfiles"
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
             git push
           fi
       - run: npm test
